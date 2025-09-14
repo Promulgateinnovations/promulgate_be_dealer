@@ -1297,7 +1297,7 @@ exports.addWaTemplates = (message, url, cta, templateName, accessToken, assetCre
                                    let sessionConfig = {
                                         method: 'post',
                                         maxBodyLength: Infinity,
-                                        url: `https://graph.facebook.com/v16.0/${appId}/uploads`,
+                                        url: `https://graph.facebook.com/v20.0/${appId}/uploads`,
                                         headers: { 
                                         'Authorization': `Bearer ${accessToken}`, 
                                         ...sessionData.getHeaders()
@@ -1313,7 +1313,7 @@ exports.addWaTemplates = (message, url, cta, templateName, accessToken, assetCre
                                             let config = {
                                                 method: 'post',
                                                 maxBodyLength: Infinity,
-                                                url: `https://graph.facebook.com/v16.0/${waMediaSessionId}`,
+                                                url: `https://graph.facebook.com/v20.0/${waMediaSessionId}`,
                                                 headers: { 
                                                     'Authorization': `OAuth ${accessToken}`, 
                                                     'file_offset': '0',
@@ -1363,7 +1363,7 @@ exports.addWaTemplates = (message, url, cta, templateName, accessToken, assetCre
                                                         let t_config = {
                                                         method: 'post',
                                                         maxBodyLength: Infinity,
-                                                        url: `https://graph.facebook.com/v16.0/${waBusinessId}/message_templates`,
+                                                        url: `https://graph.facebook.com/v20.0/${waBusinessId}/message_templates`,
                                                         headers: { 
                                                             'Authorization': 'Bearer '+accessToken, 
                                                             'Content-Type': 'application/json'
@@ -1425,7 +1425,7 @@ exports.addWaTemplates = (message, url, cta, templateName, accessToken, assetCre
                         let sessionConfig = {
                              method: 'post',
                              maxBodyLength: Infinity,
-                             url: `https://graph.facebook.com/v16.0/${appId}/uploads`,
+                             url: `https://graph.facebook.com/v20.0/${appId}/uploads`,
                              headers: { 
                              'Authorization': `Bearer ${accessToken}`, 
                              ...sessionData.getHeaders()
@@ -1444,7 +1444,7 @@ exports.addWaTemplates = (message, url, cta, templateName, accessToken, assetCre
                                  let config = {
                                      method: 'post',
                                      maxBodyLength: Infinity,
-                                     url: `https://graph.facebook.com/v16.0/${waMediaSessionId}`,
+                                     url: `https://graph.facebook.com/v20.0/${waMediaSessionId}`,
                                      headers: { 
                                         'Authorization': `OAuth ${accessToken}`, 
                                         'file_offset': '0',
@@ -1494,7 +1494,7 @@ exports.addWaTemplates = (message, url, cta, templateName, accessToken, assetCre
                                            let t_config = {
                                              method: 'post',
                                              maxBodyLength: Infinity,
-                                             url: `https://graph.facebook.com/v16.0/${waBusinessId}/message_templates`,
+                                             url: `https://graph.facebook.com/v20.0/${waBusinessId}/message_templates`,
                                              headers: { 
                                                'Authorization': 'Bearer '+accessToken, 
                                                'Content-Type': 'application/json'
@@ -1569,7 +1569,7 @@ exports.addWaTemplates = (message, url, cta, templateName, accessToken, assetCre
             let t_config = {
                 method: 'post',
                 maxBodyLength: Infinity,
-                url: `https://graph.facebook.com/v16.0/${waBusinessId}/message_templates`,
+                url: `https://graph.facebook.com/v20.0/${waBusinessId}/message_templates`,
                 headers: { 
                     'Authorization': 'Bearer '+accessToken, 
                     'Content-Type': 'application/json'

@@ -483,7 +483,7 @@ exports.getTemplates = async (req, res, next) => {
     let config = {
       method: 'get',
       maxBodyLength: Infinity,
-      url: `https://graph.facebook.com/v16.0/${whatsappBusinessAccountId}/message_templates`,
+      url: `https://graph.facebook.com/v20.0/${whatsappBusinessAccountId}/message_templates`,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
@@ -1095,7 +1095,7 @@ exports.getWhatsAppAnalytics = async (req, res, next) => {
   //   let config = {
   //       method: 'get',
   //       maxBodyLength: Infinity,
-  //       url: `https://graph.facebook.com/v16.0/${foundItem.dataValues.socialMediaHandle.split(':')[1]}?fields=analytics.start(1704067200).end(1734785999).granularity(Day)&access_token=${accessToken}`
+  //       url: `https://graph.facebook.com/v20.0/${foundItem.dataValues.socialMediaHandle.split(':')[1]}?fields=analytics.start(1704067200).end(1734785999).granularity(Day)&access_token=${accessToken}`
   //     };
 
   //   axios.request(config)

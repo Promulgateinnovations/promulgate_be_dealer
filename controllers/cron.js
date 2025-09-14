@@ -265,7 +265,7 @@ exports.cronJobs = () => {
                 let config = {
                   method: 'get',
                   maxBodyLength: Infinity,
-                  url: `https://graph.facebook.com/v16.0/${socialChannelsData[i].socialMediaPage.url}?fields=business_discovery.username(tseries.official){follows_count,followers_count,media_count}&access_token=${socialChannelsData[i].socialMediaPage.password}`,
+                  url: `https://graph.facebook.com/v20.0/${socialChannelsData[i].socialMediaPage.url}?fields=business_discovery.username(tseries.official){follows_count,followers_count,media_count}&access_token=${socialChannelsData[i].socialMediaPage.password}`,
                   headers: {},
                 };
 
@@ -298,7 +298,7 @@ exports.cronJobs = () => {
                 let config = {
                   method: 'get',
                   maxBodyLength: Infinity,
-                  url: `https://graph.facebook.com/v16.0/${socialChannelsData[i].socialMediaPage.url}?access_token=${socialChannelsData[i].socialMediaPage.password}&fields=fan_count,name,followers_count,new_like_count,published_posts`,
+                  url: `https://graph.facebook.com/v20.0/${socialChannelsData[i].socialMediaPage.url}?access_token=${socialChannelsData[i].socialMediaPage.password}&fields=fan_count,name,followers_count,new_like_count,published_posts`,
                   headers: {},
                 };
 

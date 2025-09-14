@@ -838,7 +838,7 @@ exports.getFacebookpostDetails = async (facebookData) => {
     var config = {
       method: "get",
       url:
-        "https://graph.facebook.com/v16.0/" +
+        "https://graph.facebook.com/v20.0/" +
         selectedPage +
         "/insights?metric=post_reactions_by_type_total&access_token=" +
         token,
@@ -960,7 +960,7 @@ exports.getInstagramPageInsights = (instagramData, orgId) => {
     var config = {
       method: "get",
       url:
-        "https://graph.facebook.com/v16.0/" +
+        "https://graph.facebook.com/v20.0/" +
         selectedPage +
         "/insights?metric=impressions,reach,profile_views&period=day&access_token=" +
         token,
@@ -985,7 +985,7 @@ exports.getInstagramDetails = async (instagramData) => {
     var config = {
       method: "get",
       url:
-        "https://graph.facebook.com/v16.0/" +
+        "https://graph.facebook.com/v20.0/" +
         selectedPage +
         "?fields=business_discovery.username(" +
         instagramData.userName +
@@ -1745,7 +1745,7 @@ exports.fetchSocialPresence = async (req, res, next) => {
           let config = {
             method: "get",
             maxBodyLength: Infinity,
-            url: `https://graph.facebook.com/v16.0/${user[i].socialMediaPage.url}?fields=business_discovery.username(tseries.official){follows_count,followers_count,media_count}&access_token=${user[i].socialMediaPage.password}`,
+            url: `https://graph.facebook.com/v20.0/${user[i].socialMediaPage.url}?fields=business_discovery.username(tseries.official){follows_count,followers_count,media_count}&access_token=${user[i].socialMediaPage.password}`,
             headers: {},
           };
 
@@ -1776,7 +1776,7 @@ exports.fetchSocialPresence = async (req, res, next) => {
           let config = {
             method: "get",
             maxBodyLength: Infinity,
-            url: `https://graph.facebook.com/v16.0/${user[i].socialMediaPage.url}?access_token=${user[i].socialMediaPage.password}&fields=fan_count,name,followers_count,new_like_count,published_posts`,
+            url: `https://graph.facebook.com/v20.0/${user[i].socialMediaPage.url}?access_token=${user[i].socialMediaPage.password}&fields=fan_count,name,followers_count,new_like_count,published_posts`,
             headers: {},
           };
 
@@ -2008,7 +2008,7 @@ exports.getCommentsForSocialInbox = async (
   if (socialMediaName == "Facebook") {
     for (const connection of socailMediaCredentailsInfo) {
       const postsResponse = await axios.get(
-        `https://graph.facebook.com/v16.0/${connection.socialMediaPage.url}?fields=fan_count,followers_count,posts{likes.summary(true),comments.summary(true)}%20&access_token=${connection.socialMediaPage.password}&limit=20`
+        `https://graph.facebook.com/v20.0/${connection.socialMediaPage.url}?fields=fan_count,followers_count,posts{likes.summary(true),comments.summary(true)}%20&access_token=${connection.socialMediaPage.password}&limit=20`
       );
 
       const posts = postsResponse.data.posts;
@@ -2021,7 +2021,7 @@ exports.getCommentsForSocialInbox = async (
         // post.comments.summary
 
         //try {
-        // const commentsResponse = await axios.get(`https://graph.facebook.com/v16.0/${post.id}/comments?access_token=${connection.socialMediaPage.password}&limit=20`);
+        // const commentsResponse = await axios.get(`https://graph.facebook.com/v20.0/${post.id}/comments?access_token=${connection.socialMediaPage.password}&limit=20`);
         // const comments = commentsResponse.data.data;
 
         db.campaignContentPost
@@ -2117,7 +2117,7 @@ exports.getCommentsForSocialInbox = async (
   } else if (socialMediaName == "Instagram") {
     for (const connection of socailMediaCredentailsInfo) {
       const postsResponse = await axios.get(
-        `https://graph.facebook.com/v16.0/${connection.socialMediaPage.url}/media?fields=id,like_count,comments_count,media_type,reactions{username,type},comments{username,text,created_time}&access_token=${connection.socialMediaPage.password}&limit=5`
+        `https://graph.facebook.com/v20.0/${connection.socialMediaPage.url}/media?fields=id,like_count,comments_count,media_type,reactions{username,type},comments{username,text,created_time}&access_token=${connection.socialMediaPage.password}&limit=5`
       );
 
       const posts = postsResponse.data.data;
@@ -2127,7 +2127,7 @@ exports.getCommentsForSocialInbox = async (
 
       for (const post of posts) {
         // try {
-        // const commentsResponse = await axios.get(`https://graph.facebook.com/v16.0/${post.id}/comments?fields=id,text,like_count,timestamp&access_token=${connection.socialMediaPage.password}&limit=20`);
+        // const commentsResponse = await axios.get(`https://graph.facebook.com/v20.0/${post.id}/comments?fields=id,text,like_count,timestamp&access_token=${connection.socialMediaPage.password}&limit=20`);
 
         // const comments = commentsResponse.data.data;
         //post.like_count post.comments_count
