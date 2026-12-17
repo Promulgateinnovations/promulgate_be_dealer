@@ -22,13 +22,21 @@ const user = db.user;
 
 
 exports.getCampaignListing = async (req, res, next) => {
-  const { orgId } = req.body;
+  const { orgId, oemId, zoneId, regionId, dealerId } = req.body;
   const { pageSize = 1, page = 0 } = req.query;
   try {
+    const where = {};
+    if (oemId) where.oemId = oemId;
+    if (zoneId) where[sequelize.Op.or] = [{ campaignScope: 'OEM' }, { zoneId }];
+    if (regionId) where[sequelize.Op.or] = [{ campaignScope: 'OEM' }, { campaignScope: 'ZONE', zoneId }, { regionId }];
+    if (dealerId) where[sequelize.Op.or] = [
+      { campaignScope: 'OEM' }, { campaignScope: 'ZONE', zoneId },
+      { campaignScope: 'REGION', regionId }, { dealerId },
+    ];
+    if (!oemId && orgId) where.organizationOrgId = orgId;
     const campaignList = await campaignDefinition.findAndCountAll({
-      where: {
-        organizationOrgId: orgId,
-      },
+      where,
+      distinct: true,
       order: [
         ['createdAt', 'DESC'],
       ],
@@ -37,6 +45,11 @@ exports.getCampaignListing = async (req, res, next) => {
       attributes: [
         'campaignDefinitionId',
         'name',
+        'campaignScope',
+        'oemId',
+        'zoneId',
+        'regionId',
+        'dealerId',
         'status',
         'campaignTypes',
         'createdAt',
@@ -44,6 +57,7 @@ exports.getCampaignListing = async (req, res, next) => {
       ],
       include: [
         { model: user, as: 'user', attributes: ['firstName', 'lastName'] },
+        { model: db.campaignTarget, as: 'campaignTargets', attributes: ['organizationOrgId', 'status'] },
       ],
     });
 

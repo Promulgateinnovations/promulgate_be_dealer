@@ -2,25 +2,20 @@ var fs = require('fs'),
   request = require('request');
 const path = require("path")
 const axios = require("axios")
-const configs = require("../config/config.json")
-const readJson = require("r-json");
-const CREDENTIALS = readJson(path.join(__dirname, '../', '/credentials.json'));
+const configs = require("../config/runtime")
 const {google} = require('googleapis')
 const AWS = require('aws-sdk');
 
-const s3 = new AWS.S3({
-    accessKeyId:"AKIA2FYXQIIBHJ5NUTFD",
-    secretAccessKey:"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"
-});
+const s3 = new AWS.S3();
 
  const Youtube = require("youtube-api");
 const { response } = require('../app');
 const { resolve } = require('path');
 let oauth = Youtube.authenticate({
     type: "oauth"
-    , client_id: CREDENTIALS.web.client_id
-    , client_secret: CREDENTIALS.web.client_secret
-    , redirect_url: CREDENTIALS.web.redirect_uris[0]
+    , client_id: configs.YOUTUBE_CLIENTID
+    , client_secret: configs.YOUTUBE_CLIENT_SECRET
+    , redirect_url: configs.YOUTUBE_REDIRECT_URL
 });
 
 // const { LocalFileData, constructFileFromLocalFileData } = require("get-file-object-from-local-path")

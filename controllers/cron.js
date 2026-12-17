@@ -8,6 +8,7 @@ const db = require('../models');
 const socialPresence = db.socialPresence;
 const LeadContact = db.leadContact;
 const axios = require('axios');
+const configs = require('../config/runtime');
 
 exports.cronJobs = () => {
   db.sequelize.authenticate()
@@ -328,7 +329,7 @@ exports.cronJobs = () => {
                 let config = {
                   method: 'get',
                   maxBodyLength: Infinity,
-                  url: `https://www.googleapis.com/youtube/v3/channels?part=statistics&id=${socialChannelsData[i].socialMediaPage.url}&key=AIzaSyCmPX-4KQ-wjqFqJCYGGRtuYwqjY8s_jt4`,
+                  url: `https://www.googleapis.com/youtube/v3/channels?part=statistics&id=${socialChannelsData[i].socialMediaPage.url}&key=${configs.YOUTUBE_API_KEY}`,
                   headers: {},
                 };
 

@@ -1,10 +1,11 @@
+require('dotenv').config({ path: './config.env' });
 const express = require('express');
 const orgRouter = require('./routes/orgRoutes');
 const teamRouter = require('./routes/teamRoutes');
 const campaignRouter = require('./routes/campaignRoutes');
 const AppError = require('./utils/appError');
 const globalErrorHanlders = require('./controllers/errorController');
-const configs = require('./config/config.json');
+const configs = require('./config/runtime');
 const RoleRouter = require('./routes/roleRoutes');
 const agencyRouter = require("./routes/agencyRoutes")
 const BusinessRouter = require('./routes/businessRoutes')
@@ -38,23 +39,29 @@ if (process.env.NODE_ENV === 'development') {
 }
 
 app.use(express.json());
-app.use(cors());
-app.options("*", cors());
+const allowedOrigins = String(process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new AppError('Origin is not allowed by CORS.', 403));
+  },
+};
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 
 app.use((req, res, next) => {
   req.requestTime = new Date().toISOString();
   next();
 });
 
-app.use(function (req, res, next) {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Headers', ' X-Requested-With');
-  next()
-});
-
-
 app.use((req, res, next) => {
   const auth = { login: configs.USERNAME, password: configs.PASSWORD };
+  if (!auth.login || !auth.password) {
+    return res.status(503).json({ status: 'error', message: 'API authentication is not configured.' });
+  }
   const b64auth = (req.headers.authorization || '').split(' ')[1] || '';
   const [login, password] = Buffer.from(b64auth, 'base64')
     .toString()
@@ -65,7 +72,7 @@ app.use((req, res, next) => {
   } else if(req.originalUrl.includes("webhook") || req.originalUrl.includes("docs")) {
     next();
   } else {
-    res.send({ statusCode: 500, message: 'Authentication Failed.' });
+    res.status(401).json({ status: 'fail', message: 'Authentication failed.' });
   }
 });
 

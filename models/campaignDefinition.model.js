@@ -61,6 +61,27 @@ module.exports = (sequelize, Sequelize) => {
     whatsAppLeadsAmount: {
       type: Sequelize.INTEGER,
       allowNull: true
+    },
+    campaignScope: {
+      type: Sequelize.ENUM('OEM', 'ZONE', 'REGION', 'DEALER', 'OUTLET'),
+      allowNull: false,
+      defaultValue: 'OUTLET',
+    },
+    oemId: {
+      type: Sequelize.UUID,
+      allowNull: true,
+    },
+    zoneId: {
+      type: Sequelize.UUID,
+      allowNull: true,
+    },
+    regionId: {
+      type: Sequelize.UUID,
+      allowNull: true,
+    },
+    dealerId: {
+      type: Sequelize.UUID,
+      allowNull: true,
     }
   });
 

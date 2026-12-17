@@ -21,10 +21,112 @@ const { Op } = require('sequelize');
  const postController = require("../controllers/postController")
  const businessController = require("../controllers/businessController")
  const axios = require("axios")
- const configs = require("../config/config.json")
+ const configs = require("../config/runtime")
  const qs = require("qs");
 const { sourcerepo } = require('googleapis/build/src/apis/sourcerepo');
 const { composer } = require('googleapis/build/src/apis/composer');
+
+const resolveCampaignTargets = async (body, transaction) => {
+  const scope = String(body.campaignScope || 'OUTLET').toUpperCase();
+  if (!['OEM', 'ZONE', 'REGION', 'DEALER', 'OUTLET'].includes(scope)) {
+    const error = new Error('campaignScope must be OEM, ZONE, REGION, DEALER, or OUTLET.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  let oem;
+  let zone;
+  let region;
+  let dealer;
+  let outlets = [];
+
+  if (scope === 'OUTLET') {
+    const outlet = await db.organization.findByPk(body.orgId, { transaction });
+    if (!outlet || outlet.orgStatus !== 'ACTIVE') {
+      const error = new Error('The selected Outlet does not exist or is inactive.');
+      error.statusCode = 409;
+      throw error;
+    }
+    dealer = await db.dealerDetails.findByPk(outlet.agencyAgencyId, { transaction });
+    if (!dealer || dealer.dealer_status !== 'ACTIVE') {
+      const error = new Error('The Outlet Dealer does not exist or is inactive.');
+      error.statusCode = 409;
+      throw error;
+    }
+    outlets = [outlet];
+  } else {
+    if (!body.oemId) {
+      const error = new Error('oemId is required for hierarchy campaigns.');
+      error.statusCode = 400;
+      throw error;
+    }
+    oem = await db.oem.findByPk(body.oemId, { transaction });
+    if (!oem || oem.oem_status !== 'Active') {
+      const error = new Error('The selected OEM does not exist or is inactive.');
+      error.statusCode = 409;
+      throw error;
+    }
+
+    if (['ZONE', 'REGION', 'DEALER'].includes(scope)) {
+      zone = await db.zone.findOne({ where: { zone_id: body.zoneId, oem_id: body.oemId }, transaction });
+      if (!zone || zone.zone_status !== 'ACTIVE') {
+        const error = new Error('The selected Zone does not belong to this OEM or is inactive.');
+        error.statusCode = 409;
+        throw error;
+      }
+    }
+    if (['REGION', 'DEALER'].includes(scope)) {
+      region = await db.region.findOne({
+        where: { region_id: body.regionId, zone_id: body.zoneId, oem_id: body.oemId }, transaction,
+      });
+      if (!region || region.region_status !== 'ACTIVE') {
+        const error = new Error('The selected Region does not belong to this Zone or is inactive.');
+        error.statusCode = 409;
+        throw error;
+      }
+    }
+    if (scope === 'DEALER') {
+      dealer = await db.dealerDetails.findOne({
+        where: { id: body.dealerId, region_id: body.regionId, zone_id: body.zoneId, oem_id: body.oemId }, transaction,
+      });
+      if (!dealer || dealer.dealer_status !== 'ACTIVE') {
+        const error = new Error('The selected Dealer does not belong to this Region or is inactive.');
+        error.statusCode = 409;
+        throw error;
+      }
+    }
+
+    const dealerWhere = { oem_id: body.oemId, dealer_status: 'ACTIVE' };
+    if (scope === 'ZONE') dealerWhere.zone_id = body.zoneId;
+    if (scope === 'REGION') dealerWhere.region_id = body.regionId;
+    if (scope === 'DEALER') dealerWhere.id = body.dealerId;
+    const dealers = await db.dealerDetails.findAll({ where: dealerWhere, attributes: ['id'], transaction, raw: true });
+    const dealerIds = dealers.map((item) => item.id);
+    if (dealerIds.length) {
+      outlets = await db.organization.findAll({
+        where: { agencyAgencyId: { [Op.in]: dealerIds }, orgStatus: 'ACTIVE' }, transaction,
+      });
+    }
+  }
+
+  if (!dealer && outlets[0]) dealer = await db.dealerDetails.findByPk(outlets[0].agencyAgencyId, { transaction });
+  if (!oem && dealer) oem = await db.oem.findByPk(dealer.oem_id, { transaction });
+  if (!zone && dealer) zone = await db.zone.findByPk(dealer.zone_id, { transaction });
+  if (!region && dealer) region = await db.region.findByPk(dealer.region_id, { transaction });
+  if (!oem || !zone || !region || oem.oem_status !== 'Active'
+    || zone.zone_status !== 'ACTIVE' || region.region_status !== 'ACTIVE') {
+    const error = new Error('The selected campaign hierarchy is incomplete or inactive.');
+    error.statusCode = 409;
+    throw error;
+  }
+  if (!outlets.length) {
+    const error = new Error('No active Outlets exist under the selected campaign scope.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  return { scope, oem, zone, region, dealer, outlets };
+};
 
 
 exports.checkPostBody = (req, res, next) => {
@@ -60,7 +162,11 @@ exports.getSocailMediaConnectioByName = async (name) => {
 
  
  exports.createCampaignDefintion = async (req, res, next) => {
-   const campaignDefinition = {
+   let transaction;
+   try {
+   transaction = await db.sequelize.transaction();
+   const targets = await resolveCampaignTargets(req.body, transaction);
+   const campaignData = {
      name: req.body.name,
      topic: req.body.topic,
      videoUrl: req.body.videoUrl,
@@ -72,18 +178,29 @@ exports.getSocailMediaConnectioByName = async (name) => {
      status: req.body.status,
      campaignTypes: req.body.campaignTypes,
      captiveMembers: req.body.captiveMembers,
-     organizationOrgId: req.body.orgId,
+     organizationOrgId: targets.outlets[0].orgId,
      userUserId: req.body.userId,
-     tags: req.body.tags
+     tags: req.body.tags,
+     campaignScope: targets.scope,
+     oemId: targets.oem && targets.oem.oem_id,
+     zoneId: ['ZONE', 'REGION', 'DEALER'].includes(targets.scope) ? targets.zone.zone_id : null,
+     regionId: ['REGION', 'DEALER'].includes(targets.scope) ? targets.region.region_id : null,
+     dealerId: targets.scope === 'DEALER' ? targets.dealer.id : null,
    };
-   try {
-     const campaign = await CampaignDefinition.create(campaignDefinition);
-     res.send({
+     const campaign = await CampaignDefinition.create(campaignData, { transaction });
+     await db.campaignTarget.bulkCreate(targets.outlets.map((outlet) => ({
+       campaignDefinitionId: campaign.campaignDefinitionId,
+       organizationOrgId: outlet.orgId,
+       status: 'ACTIVE',
+     })), { transaction });
+     await transaction.commit();
+     res.status(201).send({
        status: 'success',
-       data: campaign,
+       data: { ...campaign.toJSON(), targetedOutletCount: targets.outlets.length },
      });
    } catch (err) {
-     next(new AppError(err.message, 200));
+     if (transaction && !transaction.finished) await transaction.rollback();
+     next(new AppError(err.message, err.statusCode || 500));
    }
  };
  

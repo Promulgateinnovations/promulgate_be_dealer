@@ -1,4 +1,5 @@
 module.exports = (sequelize, Sequelize) => {
+  const { hashPassword } = require('../utils/password');
   const User = sequelize.define('user', {
     userId: {
       type: Sequelize.UUID,
@@ -44,6 +45,23 @@ module.exports = (sequelize, Sequelize) => {
     userType: {
        type: Sequelize.STRING
       
+    },
+  }, {
+    defaultScope: {
+      attributes: { exclude: ['password'] },
+    },
+    hooks: {
+      beforeCreate: async (user) => {
+        user.password = await hashPassword(user.password);
+      },
+      beforeUpdate: async (user) => {
+        if (user.changed('password')) user.password = await hashPassword(user.password);
+      },
+      beforeBulkUpdate: async (options) => {
+        if (options.attributes && options.attributes.password) {
+          options.attributes.password = await hashPassword(options.attributes.password);
+        }
+      },
     },
   });
 

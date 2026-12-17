@@ -20,7 +20,7 @@ const campaignSelectionChannel = db.campaignSelectionChannel;
 const socialMediaConnection = db.socialMediaConnection;
 const campaignContent = db.campaignContent;
 const campaignContentPost = db.campaignContentPost;
-const configs = require("../config/config.json");
+const configs = require("../config/runtime");
 const moment = require("moment");
 
 exports.OldgetCampaginAnalytics = async (req, res, next) => {
@@ -1510,7 +1510,7 @@ exports.getPlaylistVideoDetail = (accesstoken, youtubeId) => {
   const getVideoData =
     "https://youtube.googleapis.com/youtube/v3/channelSections?part=snippet%2CcontentDetails&channelId=" +
     youtubeId +
-    "&key=AIzaSyCmPX-4KQ-wjqFqJCYGGRtuYwqjY8s_jt4";
+    `&key=${configs.YOUTUBE_API_KEY}`;
   var configdsata = {
     method: "get",
     url: getVideoData,
@@ -1525,7 +1525,7 @@ exports.getPlaylistVideoDetail = (accesstoken, youtubeId) => {
 
 exports.getPopularVideo = (accesstoken, youtubeId) => {
   const getVideoData =
-    "https://youtube.googleapis.com/youtube/v3/videos?part=snippet%2CcontentDetails%2Cstatistics&chart=mostPopular&regionCode=US&key=AIzaSyCmPX-4KQ-wjqFqJCYGGRtuYwqjY8s_jt4";
+    `https://youtube.googleapis.com/youtube/v3/videos?part=snippet%2CcontentDetails%2Cstatistics&chart=mostPopular&regionCode=US&key=${configs.YOUTUBE_API_KEY}`;
   var configdsata = {
     method: "get",
     url: getVideoData,
@@ -1805,7 +1805,7 @@ exports.fetchSocialPresence = async (req, res, next) => {
           let config = {
             method: "get",
             maxBodyLength: Infinity,
-            url: `https://www.googleapis.com/youtube/v3/channels?part=statistics&id=${user[i].socialMediaPage.url}&key=AIzaSyCmPX-4KQ-wjqFqJCYGGRtuYwqjY8s_jt4`,
+            url: `https://www.googleapis.com/youtube/v3/channels?part=statistics&id=${user[i].socialMediaPage.url}&key=${configs.YOUTUBE_API_KEY}`,
             headers: {},
           };
 
@@ -2329,13 +2329,13 @@ exports.getCommentsForSocialInbox = async (
         const channelAnalytics = await axios.get(
           `https://www.googleapis.com/youtube/v3/channels?part=statistics&id=${
             connection.socialMediaPage.url
-          }&key=${"AIzaSyCsczrOWyH7WbVc3l_VbzgpYoBrjJ9GHm0"}`
+          }&key=${configs.YOUTUBE_API_KEY}`
         );
 
         const playlists = await axios.get(
           `https://www.googleapis.com/youtube/v3/channels?part=contentDetails&id=${
             connection.socialMediaPage.url
-          }&key=${"AIzaSyCsczrOWyH7WbVc3l_VbzgpYoBrjJ9GHm0"}`
+          }&key=${configs.YOUTUBE_API_KEY}`
         );
 
         // getting all playlist of a channel -> playlists
@@ -2345,7 +2345,7 @@ exports.getCommentsForSocialInbox = async (
               const getAllVideosOfPlaylist = await axios.get(
                 `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&playlistId=${
                   playlist.contentDetails.relatedPlaylists.uploads
-                }&key=${"AIzaSyCsczrOWyH7WbVc3l_VbzgpYoBrjJ9GHm0"}&maxResults=20`
+                }&key=${configs.YOUTUBE_API_KEY}&maxResults=20`
               );
 
               if (getAllVideosOfPlaylist.data.items) {
@@ -2354,7 +2354,7 @@ exports.getCommentsForSocialInbox = async (
                     const getVideoComments = await axios.get(
                       `https://www.googleapis.com/youtube/v3/commentThreads?textFormat=plainText&part=snippet&videoId=${
                         videoItem.snippet.resourceId.videoId
-                      }&key=${"AIzaSyCsczrOWyH7WbVc3l_VbzgpYoBrjJ9GHm0"}&maxResults=20`
+                      }&key=${configs.YOUTUBE_API_KEY}&maxResults=20`
                     );
 
                     db.campaignContentPost

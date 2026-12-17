@@ -2,6 +2,7 @@ const { USE } = require("sequelize/lib/index-hints");
 const { role } = require("../models");
 const db = require("../models");
 const AppError = require("../utils/appError");
+const { hashPassword, isPasswordHash, verifyPassword } = require('../utils/password');
 const Role = db.role;
 const User = db.user;
 const Agency = db.agency;
@@ -107,12 +108,16 @@ exports.findOneByAnyColumn = (req, res, next) => {
 exports.login = async (req, res, next) => {
   const { email, password } = req.body;
   try {
-    const foundItem = await db.user.findOne({
-      where: { email: email, password: password },
+    const foundItem = await db.user.unscoped().findOne({
+      where: { email },
     });
-    if (!foundItem) {
-      next(new AppError("No User Found", 200));
+    if (!foundItem || !(await verifyPassword(password, foundItem.password))) {
+      return next(new AppError("Invalid email or password", 401));
     } else {
+      if (!isPasswordHash(foundItem.password)) {
+        foundItem.password = await hashPassword(password);
+        await foundItem.save();
+      }
       res.send({
         status: "success",
         data: {

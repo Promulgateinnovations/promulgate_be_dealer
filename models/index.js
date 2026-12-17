@@ -28,6 +28,7 @@ db.role = require('./role.model.js')(sequelize, Sequelize);
 db.user = require('./user.model.js')(sequelize, Sequelize);
 db.team = require('./team.model.js')(sequelize, Sequelize);
 db.campaignDefinition = require('./campaignDefinition.model')( sequelize,  Sequelize);
+db.campaignTarget = require('./campaignTarget.model')(sequelize, Sequelize);
 db.whatsappBroadcastContnent = require('./whatsappBroadcastContnent.model')(
   sequelize,
   Sequelize
@@ -213,6 +214,25 @@ db.team.belongsTo(db.user, {
 
 db.campaignDefinition.belongsTo(db.organization, {
   foreignKey: { allowNull: false },
+  onDelete: 'CASCADE',
+});
+db.campaignDefinition.hasMany(db.campaignTarget, {
+  foreignKey: 'campaignDefinitionId',
+  as: 'campaignTargets',
+  onDelete: 'CASCADE',
+});
+db.campaignTarget.belongsTo(db.campaignDefinition, {
+  foreignKey: 'campaignDefinitionId',
+  onDelete: 'CASCADE',
+});
+db.organization.hasMany(db.campaignTarget, {
+  foreignKey: 'organizationOrgId',
+  as: 'targetedCampaigns',
+  onDelete: 'CASCADE',
+});
+db.campaignTarget.belongsTo(db.organization, {
+  foreignKey: 'organizationOrgId',
+  as: 'organization',
   onDelete: 'CASCADE',
 });
 db.organization.hasMany(db.socialMediaConnection, {

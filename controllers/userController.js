@@ -2,12 +2,24 @@
 const db = require('../models');
 const User = db.user;
 const AppError = require('../utils/appError');
+const pickFields = require('../utils/pickFields');
+const USER_CREATE_FIELDS = [
+  'firstName', 'lastName', 'email', 'userName', 'password', 'userStatus', 'userType',
+  'oemId', 'zoneId', 'regionId', 'agencyAgencyId', 'organizationOrgId', 'roleRoleId',
+];
+const USER_UPDATE_FIELDS = ['firstName', 'lastName', 'email', 'userName', 'password'];
+
+const withoutPassword = (user) => {
+  const data = user.toJSON();
+  delete data.password;
+  return data;
+};
 
 // Create a new user
 exports.createUser = async (req, res, next) => {
   try {
-    const newUser = await User.create(req.body);
-    res.status(201).json({ status: 'success', data: newUser });
+    const newUser = await User.create(pickFields(req.body, USER_CREATE_FIELDS));
+    res.status(201).json({ status: 'success', data: withoutPassword(newUser) });
   } catch (err) {
     next(new AppError(err.message, 500));
   }
@@ -29,7 +41,7 @@ exports.getUserById = async (req, res, next) => {
     const user = await User.findByPk(req.params.userId);
     if (!user) return next(new AppError('User not found', 404));
 
-    res.status(200).json({ status: 'success', data: user });
+    res.status(200).json({ status: 'success', data: withoutPassword(user) });
   } catch (err) {
     next(new AppError(err.message, 500));
   }
@@ -61,7 +73,7 @@ exports.getUserByEmail = async (req, res, next) => {
 
     res.status(200).json({
       status: 'success',
-      data: user,
+      data: withoutPassword(user),
     });
   } catch (err) {
     next(new AppError(err.message, 500));
@@ -74,8 +86,8 @@ exports.updateUser = async (req, res, next) => {
     const user = await User.findByPk(req.params.userId);
     if (!user) return next(new AppError('User not found', 404));
 
-    await user.update(req.body);
-    res.status(200).json({ status: 'success', data: user });
+    await user.update(pickFields(req.body, USER_UPDATE_FIELDS));
+    res.status(200).json({ status: 'success', data: withoutPassword(user) });
   } catch (err) {
     next(new AppError(err.message, 500));
   }

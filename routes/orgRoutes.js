@@ -500,6 +500,9 @@ router
   .route("/api/v1/updateOrgDetails")
   .post(organizationController.updateOrgDetails);
 
+router.put('/api/v1/organizations/:id/status', organizationController.updateOrganizationStatus);
+router.delete('/api/v1/organizations/:id', organizationController.deleteOrganization);
+
 /**
  * @swagger
  * /api/v1/saveWhatsappDetails:

@@ -92,6 +92,7 @@ router.get('/api/v1/zones/:id', zoneController.getZoneById);
  *         description: Zone not found
  */
 router.put('/api/v1/zones/:id', zoneController.updateZone);
+router.put('/api/v1/zones/:id/status', zoneController.updateZoneStatus);
 
 /**
  * @swagger

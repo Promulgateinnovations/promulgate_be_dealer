@@ -1,6 +1,14 @@
 const db = require('../models');
 const moment = require('moment');
 const AppError = require('../utils/appError');
+const { Op } = require('sequelize');
+const configs = require('../config/runtime');
+const pickFields = require('../utils/pickFields');
+const OUTLET_UPDATE_FIELDS = [
+  'name', 'aliasName', 'orgUrl', 'orgSmPolicy', 'parent_company_name', 'outlet_address',
+  'outlet_code', 'franchise_type', 'billing_responsibility', 'marketing_budget_allocation',
+  'region_served',
+];
 
 const Organization = db.organization;
 const SocialMediaConnection = db.socialMediaConnection;
@@ -35,9 +43,9 @@ exports.checkGetBody = (req, res, next) => {
 
 exports.checkPostBody = (req, res, next) => {
   if (!req.body.name || !req.body.aliasName || !req.body.orgUrl) {
-    next(new AppError('Missing OrgName or AliasName or Url', 200));
+    return next(new AppError('Missing OrgName, AliasName, or URL.', 400));
   }
-  next();
+  return next();
 };
 
 /**
@@ -49,70 +57,86 @@ exports.checkPostBody = (req, res, next) => {
 
 
 exports.createOrgDetails = async (req, res, next) => {
-  // Create a organization
-  const organization = {
-    name: req.body.name,
-    aliasName: req.body.aliasName,
-    orgUrl: req.body.orgUrl,
-    orgSmPolicy: req.body.orgSmPolicy,
-    orgStatus: req.body.orgStatus,
-    agencyAgencyId: req.body.agencyId,
-    parent_company_name: req.body.parent_company_name,
-    outlet_address: req.body.outlet_address,
-    outlet_code: req.body.outlet_code,
-    franchise_type: req.body.franchise_type,
-    billing_responsibility: req.body.billing_responsibility,
-    marketing_budget_allocation: req.body.marketing_budget_allocation,
-    region_served: req.body.region_served
-  };
+  const dealerId = req.body.agencyId;
+  if (!dealerId) {
+    return res.status(400).json({ status: 'fail', message: 'agencyId (Dealer ID) is required.' });
+  }
 
-  // Save Organization in the database
-  Organization.create(organization)
-    .then((data) => {
-      // res.send({
-      //   status: 'success',
-      //   data: {
-      //     orgId: data.orgId,
-      //   }
-      // })
-      const condition = { where: { userId: req.body.userId } };
-      db.user.findOne(condition).then((foundItem) => {
-        const teamData = {
-          userUserId: foundItem.userId,
-          agencyAgencyId: req.body.agencyId,
-          organizationOrgId: data.orgId,
-          roleRoleId: 1,
-        };
+  try {
+    const dealer = await db.dealerDetails.findByPk(dealerId);
+    if (!dealer) {
+      return res.status(400).json({ status: 'fail', message: 'The selected Dealer does not exist.' });
+    }
+    const [oem, zone, region] = await Promise.all([
+      db.oem.findByPk(dealer.oem_id),
+      db.zone.findByPk(dealer.zone_id),
+      db.region.findByPk(dealer.region_id),
+    ]);
+    const hierarchyValid = oem && zone && region
+      && zone.oem_id === dealer.oem_id
+      && region.oem_id === dealer.oem_id
+      && region.zone_id === dealer.zone_id;
+    if (!hierarchyValid) {
+      return res.status(409).json({ status: 'fail', message: 'The selected Dealer has an invalid OEM, Zone, or Region hierarchy.' });
+    }
+    if (oem.oem_status !== 'Active' || zone.zone_status !== 'ACTIVE'
+      || region.region_status !== 'ACTIVE' || dealer.dealer_status !== 'ACTIVE') {
+      return res.status(409).json({ status: 'fail', message: 'An Outlet cannot be created under an inactive hierarchy.' });
+    }
+  } catch (err) {
+    return next(new AppError(err.message, 500));
+  }
 
-        // Assign the current user to the above created organization
-        const updateRecord = db.team
-          .create(teamData)
-          .then((respnse) => {
-            res.send({
-              status: 'success',
-              data: {
-                orgId: data.orgId,
-              },
-            });
-          })
-          .catch((err) => {
-            next(
-              new AppError(
-                err.message || 'Some error occurred while updating the user.',
-                200
-              )
-            );
-          });
-      });
-    })
-    .catch((err) => {
-      next(
-        new AppError(
-          err.message || 'Some error occurred while creating the Organization.',
-          200
-        )
-      );
+  let transaction;
+  try {
+    transaction = await db.sequelize.transaction();
+    const duplicateOutlet = await Organization.findOne({
+      where: { agencyAgencyId: dealerId, outlet_code: req.body.outlet_code },
+      transaction,
     });
+    if (duplicateOutlet) {
+      await transaction.rollback();
+      return res.status(409).json({ status: 'fail', message: 'Outlet code already exists for this Dealer.' });
+    }
+    const foundUser = await db.user.findByPk(req.body.userId, { transaction });
+    if (!foundUser) {
+      await transaction.rollback();
+      return res.status(400).json({ status: 'fail', message: 'The Outlet administrator user does not exist.' });
+    }
+    if (foundUser.agencyAgencyId !== dealerId) {
+      await transaction.rollback();
+      return res.status(403).json({ status: 'fail', message: 'The selected user does not belong to this Dealer.' });
+    }
+
+    const organization = await Organization.create({
+      name: req.body.name,
+      aliasName: req.body.aliasName,
+      orgUrl: req.body.orgUrl,
+      orgSmPolicy: req.body.orgSmPolicy,
+      orgStatus: req.body.orgStatus,
+      agencyAgencyId: dealerId,
+      parent_company_name: req.body.parent_company_name,
+      outlet_address: req.body.outlet_address,
+      outlet_code: req.body.outlet_code,
+      franchise_type: req.body.franchise_type,
+      billing_responsibility: req.body.billing_responsibility,
+      marketing_budget_allocation: req.body.marketing_budget_allocation,
+      region_served: req.body.region_served,
+    }, { transaction });
+
+    await db.team.create({
+      userUserId: foundUser.userId,
+      agencyAgencyId: dealerId,
+      organizationOrgId: organization.orgId,
+      roleRoleId: 1,
+    }, { transaction });
+
+    await transaction.commit();
+    res.status(201).json({ status: 'success', data: { orgId: organization.orgId } });
+  } catch (err) {
+    if (transaction && !transaction.finished) await transaction.rollback();
+    next(new AppError(err.message || 'Unable to create Outlet.', 500));
+  }
 };
 
 /**
@@ -231,7 +255,7 @@ exports.createNewConnectionDetails = async (req, res, next) => {
       name: 'Google Reviews',
       socialMediaType: 'PAID',
       socialMediaHandle: `${req.body.googlePlaceName}:${req.body.googlePlaceId}`,
-      password: 'AIzaSyCsczrOWyH7WbVc3l_VbzgpYoBrjJ9GHm0',
+      password: configs.YOUTUBE_API_KEY,
       tokenExpiry: moment().endOf('year'),
       status: 'ACTIVE',
       isConfigured: 1,
@@ -242,7 +266,7 @@ exports.createNewConnectionDetails = async (req, res, next) => {
         socialMediaConnectionSocalMediaConnectionId:
           socialMediaConnections.socalMediaConnectionId,
         url: `${req.body.googlePlaceName}:${req.body.googlePlaceId}`,
-        password: 'AIzaSyCsczrOWyH7WbVc3l_VbzgpYoBrjJ9GHm0',
+        password: configs.YOUTUBE_API_KEY,
         description: 'Google Review Connection Credentials',
         title: 'Google Reviews',
       });
@@ -395,10 +419,22 @@ exports.updateOrgDetails = async (req, res, next) => {
   try {
     const foundItem = await db.organization.findOne({ where: { orgId } });
     if (!foundItem) {
-      next(new AppError('No Record Found', 200));
+      return next(new AppError('Outlet not found', 404));
     } else {
       try {
-        const updateRecord = await db.organization.update(req.body, {
+        if (req.body.outlet_code) {
+          const duplicateOutlet = await db.organization.findOne({
+            where: {
+              agencyAgencyId: foundItem.agencyAgencyId,
+              outlet_code: req.body.outlet_code,
+              orgId: { [Op.ne]: orgId },
+            },
+          });
+          if (duplicateOutlet) {
+            return res.status(409).json({ status: 'fail', message: 'Outlet code already exists for this Dealer.' });
+          }
+        }
+        await db.organization.update(pickFields(req.body, OUTLET_UPDATE_FIELDS), {
           returning: true,
           where: { orgId },
         });
@@ -407,11 +443,82 @@ exports.updateOrgDetails = async (req, res, next) => {
           message: 'Organization Updated Succesfully',
         });
       } catch (err) {
-        next(new AppError(err.message, 200));
+        next(new AppError(err.message, 500));
       }
     }
   } catch (err) {
-    next(new AppError(err.message, 200));
+    next(new AppError(err.message, 500));
+  }
+};
+
+exports.updateOrganizationStatus = async (req, res, next) => {
+  let transaction;
+  try {
+    const status = String(req.body.orgStatus || '').toUpperCase();
+    if (!['ACTIVE', 'INACTIVE'].includes(status)) {
+      return res.status(400).json({ status: 'fail', message: 'orgStatus must be ACTIVE or INACTIVE.' });
+    }
+    transaction = await db.sequelize.transaction();
+    const organization = await Organization.findByPk(req.params.id, { transaction });
+    if (!organization) {
+      await transaction.rollback();
+      return next(new AppError('Outlet not found', 404));
+    }
+
+    await organization.update({ orgStatus: status }, { transaction });
+    const userUpdateCount = await db.user.update(
+      { userStatus: status },
+      { where: { organizationOrgId: req.params.id }, transaction }
+    );
+    await transaction.commit();
+    res.status(200).json({ status: 'success', message: `Outlet ${status === 'ACTIVE' ? 'restored' : 'archived'} successfully.`, data: { ...organization.toJSON(), users_updated: userUpdateCount[0] } });
+  } catch (err) {
+    if (transaction && !transaction.finished) await transaction.rollback();
+    next(new AppError(err.message, 500));
+  }
+};
+
+exports.deleteOrganization = async (req, res, next) => {
+  let transaction;
+  try {
+    transaction = await db.sequelize.transaction();
+    const organization = await Organization.findByPk(req.params.id, { transaction });
+    if (!organization) {
+      await transaction.rollback();
+      return next(new AppError('Outlet not found', 404));
+    }
+    if (organization.orgStatus !== 'INACTIVE') {
+      await transaction.rollback();
+      return res.status(409).json({ status: 'fail', message: 'Archive the Outlet before permanently deleting it.' });
+    }
+
+    const dependencyModels = [
+      ['team members', db.team, { organizationOrgId: req.params.id }],
+      ['campaigns', db.campaignDefinition, { organizationOrgId: req.params.id }],
+      ['social connections', db.socialMediaConnection, { organizationOrgId: req.params.id }],
+      ['business records', db.business, { organizationOrgId: req.params.id }],
+    ];
+    const dependencyCounts = await Promise.all(dependencyModels.map(async ([label, model, where]) => [
+      label,
+      await model.count({ where, transaction }),
+    ]));
+    const dependencies = dependencyCounts.filter(([, count]) => count > 0);
+    if (dependencies.length) {
+      await transaction.rollback();
+      return res.status(409).json({
+        status: 'fail',
+        message: `Permanent deletion is blocked by: ${dependencies.map(([label, count]) => `${count} ${label}`).join(', ')}.`,
+        data: { dependencies: Object.fromEntries(dependencies) },
+      });
+    }
+
+    await db.user.destroy({ where: { organizationOrgId: req.params.id }, transaction });
+    await organization.destroy({ transaction });
+    await transaction.commit();
+    res.status(200).json({ status: 'success', message: 'Outlet deleted successfully.' });
+  } catch (err) {
+    if (transaction && !transaction.finished) await transaction.rollback();
+    next(new AppError(err.message, 500));
   }
 };
 
@@ -497,7 +604,7 @@ exports.getOrganizationListsbyAgyID = (req, res) => {
       agencyAgencyId: agencyId,
     },
     attributes: ['agencyAgencyId','orgId','name','orgStatus']
-    
+
   }).then((organizationList) => {
     res.send({
       status: 'success',

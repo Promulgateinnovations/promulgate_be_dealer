@@ -92,6 +92,7 @@ router.get('/api/v1/regions/:id', regionController.getRegionById);
  *         description: Region not found
  */
 router.put('/api/v1/regions/:id', regionController.updateRegion);
+router.put('/api/v1/regions/:id/status', regionController.updateRegionStatus);
 
 /**
  * @swagger
