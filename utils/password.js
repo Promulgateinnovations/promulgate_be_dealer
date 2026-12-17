@@ -3,6 +3,7 @@ const { promisify } = require('util');
 
 const scrypt = promisify(crypto.scrypt);
 const PREFIX = 'scrypt';
+exports.INITIAL_PASSWORD = '12345678';
 
 exports.isPasswordHash = (value) => String(value || '').startsWith(`${PREFIX}$`);
 

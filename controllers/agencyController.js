@@ -2,7 +2,7 @@ const { USE } = require("sequelize/lib/index-hints");
 const { role } = require("../models");
 const db = require("../models");
 const AppError = require("../utils/appError");
-const { hashPassword, isPasswordHash, verifyPassword } = require('../utils/password');
+const { hashPassword, isPasswordHash, verifyPassword, INITIAL_PASSWORD } = require('../utils/password');
 const Role = db.role;
 const User = db.user;
 const Agency = db.agency;
@@ -114,7 +114,26 @@ exports.login = async (req, res, next) => {
     if (!foundItem || !(await verifyPassword(password, foundItem.password))) {
       return next(new AppError("Invalid email or password", 401));
     } else {
-      if (!isPasswordHash(foundItem.password)) {
+      if (foundItem.userStatus === 'INACTIVE') {
+        return next(new AppError('This account is inactive.', 403));
+      }
+      if (password === INITIAL_PASSWORD) {
+        const { newPassword } = req.body;
+        if (newPassword === undefined) {
+          return res.json({ status: 'success', data: { passwordChangeRequired: true } });
+        }
+        if (typeof newPassword !== 'string' || newPassword.trim() !== newPassword
+          || newPassword.length < 12 || newPassword.length > 128
+          || isPasswordHash(newPassword)) {
+          return next(new AppError('Choose a new password of 12 to 128 characters without leading or trailing spaces.', 400));
+        }
+        const [updated] = await User.update({ password: newPassword }, {
+          where: { userId: foundItem.userId, password: foundItem.password },
+        });
+        if (!updated) return next(new AppError('Password already changed. Please sign in again.', 409));
+      } else if (req.body.newPassword !== undefined) {
+        return next(new AppError('This password has already been changed.', 409));
+      } else if (!isPasswordHash(foundItem.password)) {
         foundItem.password = await hashPassword(password);
         await foundItem.save();
       }

@@ -1,6 +1,5 @@
 const db = require('../models');
 
-const defaultPasswordFor = (name) => `${String(name || '').replace(/\s+/g, '')}@1234`;
 
 exports.createHierarchyAdmin = async ({
   name,
@@ -30,7 +29,6 @@ exports.createHierarchyAdmin = async ({
     firstName: name,
     userName: name,
     email,
-    password: defaultPasswordFor(name),
     userStatus: String(status || 'ACTIVE').toUpperCase(),
     userType,
     oemId: oemId || null,
