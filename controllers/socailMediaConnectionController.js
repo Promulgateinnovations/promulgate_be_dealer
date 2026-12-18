@@ -44,6 +44,7 @@
          {
            model: db.socialMediaPage,
            as: 'socialMediaPage',
+           attributes: { exclude: ['password'] },
          },
        ],
      });
@@ -97,6 +98,33 @@ exports.updatePageName = (connections, facebookpageDetails, type)=>{
  
  exports.saveSocialMediaConnections = async (req, res, next) => {
    try {
+     if (req.body.name === 'Facebook') {
+       const token = require('../utils/facebookPageToken').encrypt(req.body.pageToken);
+       await db.sequelize.transaction(async transaction => {
+         const organization = await Organization.findByPk(req.body.orgId, { transaction, lock: transaction.LOCK.UPDATE });
+         if (!organization) throw new Error('Organization not found');
+         const connection = await db.socialMediaConnection.findOne({
+           where: { organizationOrgId: req.body.orgId, name: 'Facebook' }, transaction, lock: transaction.LOCK.UPDATE,
+         });
+         const credentials = {
+           name: 'Facebook', organizationOrgId: req.body.orgId, socialMediaType: 'ORGANIC',
+           socialMediaHandle: req.body.pageId, password: token,
+           tokenExpiry: req.body.tokenExpiry, status: 'Active', isConfigured: true,
+         };
+         const saved = connection
+           ? await connection.update(credentials, { transaction })
+           : await db.socialMediaConnection.create(credentials, { transaction });
+         const key = { socialMediaConnectionSocalMediaConnectionId: saved.socalMediaConnectionId };
+         const page = await db.socialMediaPage.findOne({ where: key, transaction });
+         if (page && page.url !== String(req.body.pageId)) {
+           throw new Error('Reconnect the existing Facebook Page. Switching Pages would change the destination of saved campaigns.');
+         }
+         const metadata = { url: req.body.pageId, password: token, description: 'Facebook Page', title: req.body.title };
+         if (page) await page.update(metadata, { transaction });
+         else await db.socialMediaPage.create({ ...key, ...metadata }, { transaction });
+       });
+       return res.send({ status: 'success' });
+     }
      const foundItem = await db.socialMediaConnection.findOne({ where: { organizationOrgId: req.body.orgId, name: req.body.name } });
      if (foundItem) {
        const socalMediaConnectionId = foundItem.socalMediaConnectionId

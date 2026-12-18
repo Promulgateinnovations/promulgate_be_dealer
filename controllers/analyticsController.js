@@ -833,8 +833,8 @@ exports.getEngagemnetInfo = (facebook, youtube, instagram, reach) => {
 
 exports.getFacebookpostDetails = async (facebookData) => {
   return new Promise((resolve, reject) => {
-    let selectedPage = `${facebookData.pageId}_${facebookData.postId}`;
-    let token = facebookData.password;
+    let selectedPage = String(facebookData.postId).includes('_') ? facebookData.postId : `${facebookData.pageId}_${facebookData.postId}`;
+    let token = require('../utils/facebookPageToken').decrypt(facebookData.password);
     var config = {
       method: "get",
       url:
@@ -858,7 +858,7 @@ exports.getFacebookpostDetails = async (facebookData) => {
 exports.getFacebookPageInsights = (facebookData, orgId) => {
   return new Promise((resolve, reject) => {
     let selectedPage = `${facebookData.pageId}`;
-    let token = facebookData.password;
+    let token = require('../utils/facebookPageToken').decrypt(facebookData.password);
     var config = {
       method: "get",
       url:
@@ -1776,8 +1776,8 @@ exports.fetchSocialPresence = async (req, res, next) => {
           let config = {
             method: "get",
             maxBodyLength: Infinity,
-            url: `https://graph.facebook.com/v20.0/${user[i].socialMediaPage.url}?access_token=${user[i].socialMediaPage.password}&fields=fan_count,name,followers_count,new_like_count,published_posts`,
-            headers: {},
+            url: `https://graph.facebook.com/v20.0/${user[i].socialMediaPage.url}?fields=fan_count,name,followers_count,new_like_count,published_posts`,
+            headers: { Authorization: `Bearer ${require('../utils/facebookPageToken').decrypt(user[i].socialMediaPage.password)}` },
           };
 
           axios
@@ -2008,7 +2008,8 @@ exports.getCommentsForSocialInbox = async (
   if (socialMediaName == "Facebook") {
     for (const connection of socailMediaCredentailsInfo) {
       const postsResponse = await axios.get(
-        `https://graph.facebook.com/v20.0/${connection.socialMediaPage.url}?fields=fan_count,followers_count,posts{likes.summary(true),comments.summary(true)}%20&access_token=${connection.socialMediaPage.password}&limit=20`
+        `https://graph.facebook.com/v20.0/${connection.socialMediaPage.url}?fields=fan_count,followers_count,posts{likes.summary(true),comments.summary(true)}&limit=20`,
+        { headers: { Authorization: `Bearer ${require('../utils/facebookPageToken').decrypt(connection.socialMediaPage.password)}` } }
       );
 
       const posts = postsResponse.data.posts;

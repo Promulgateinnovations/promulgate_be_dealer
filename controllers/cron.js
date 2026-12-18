@@ -33,16 +33,7 @@ exports.cronJobs = () => {
             (postDetail.status === 'LIVE' || postDetail.status === 'APPROVED')
           ) {
             promises.push(
-              postController.addFacebookPost(
-                postDetail.pageId,
-                postDetail.description,
-                postDetail.url,
-                postDetail.accessToken,
-                postDetail.campaignContentPostID,
-                postDetail.name,
-                postDetail.assetCredentials,
-                postDetail.tags
-              )
+              postController.publishScheduledFacebook(postDetail)
             );
           } else if (
             postDetail.name.toLowerCase() === 'youtube' &&
@@ -299,8 +290,8 @@ exports.cronJobs = () => {
                 let config = {
                   method: 'get',
                   maxBodyLength: Infinity,
-                  url: `https://graph.facebook.com/v20.0/${socialChannelsData[i].socialMediaPage.url}?access_token=${socialChannelsData[i].socialMediaPage.password}&fields=fan_count,name,followers_count,new_like_count,published_posts`,
-                  headers: {},
+                  url: `https://graph.facebook.com/v20.0/${socialChannelsData[i].socialMediaPage.url}?fields=fan_count,name,followers_count,new_like_count,published_posts`,
+                  headers: { Authorization: `Bearer ${require('../utils/facebookPageToken').decrypt(socialChannelsData[i].socialMediaPage.password)}` },
                 };
 
                 axios

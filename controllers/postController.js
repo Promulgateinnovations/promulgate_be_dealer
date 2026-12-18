@@ -87,7 +87,7 @@
                                  {
                                      model: db.socialMediaConnection,
                                      as: 'socialMediaConnection',
-                                     attributes: ['name', 'socialMediaType', 'socialMediaHandle', 'password'],
+                                     attributes: ['name', 'socialMediaType', 'socialMediaHandle'],
                                      include: [
                                          {
                                              model: db.socialMediaPage,
@@ -171,7 +171,7 @@
                                  {
                                      model: db.socialMediaConnection,
                                      as: 'socialMediaConnection',
-                                     attributes: ['name', 'socialMediaType', 'socialMediaHandle', 'password'],
+                                     attributes: ['name', 'socialMediaType', 'socialMediaHandle', 'password', 'status', 'isConfigured', 'organizationOrgId'],
                                      include: [
                                          {
                                              model: db.socialMediaPage,
@@ -188,7 +188,7 @@
                                          {
                                              model: db.organization,
                                              as: 'organization',
-                                             attributes: ['name'],
+                                             attributes: ['name', 'orgId'],
                                              include: [
                                                 {
                                                     model: db.business,
@@ -222,7 +222,11 @@
                         item.campaignContent.campaignSelectionChannel.socialMediaConnection.socialMediaPage &&
                         item.campaignContent.campaignSelectionChannel.socialMediaConnection.socialMediaPage.url
                     ) {
+                        const connection = item.campaignContent.campaignSelectionChannel.socialMediaConnection;
                         return {
+                            postAt: item.postAt,
+                            connectionActive: connection.status === 'Active' && connection.isConfigured,
+                            ownConnection: connection.organizationOrgId === item.campaignContent.campaignSelectionChannel.campaignDefinition.organization.orgId,
                             status: item.campaignContent.campaignSelectionChannel.campaignDefinition.status,
                             tags: item.campaignContent.campaignSelectionChannel.campaignDefinition.tags,
                             pageId: item.campaignContent.campaignSelectionChannel.socialMediaConnection.socialMediaPage.url,
@@ -232,12 +236,12 @@
                             url: item.campaignContent.url,
                             campaignContentPostID: item.campaignContentPostID,
                             name: item.campaignContent.campaignSelectionChannel.socialMediaConnection.name,
-                            assetCredentials: item.campaignContent.campaignSelectionChannel.campaignDefinition.organization.business.asset?.credentials,
+                            assetCredentials: item.campaignContent.campaignSelectionChannel.campaignDefinition.organization.business?.asset?.credentials,
                             publishVideoAs: item.campaignContent.publishVideoAs
                         }
                     }
                      
-                 })
+                 }).filter(Boolean)
              }
              resolve({
                  status: 'success',
@@ -289,6 +293,60 @@
  
  
  }
+
+exports.publishScheduledFacebook = async (post) => {
+    if (new Date(post.postAt).getTime() > Date.now()) return;
+    const id = post.campaignContentPostID;
+    const claimed = 'Facebook publish in progress; verify on Page before retrying';
+    const [count] = await db.campaignContentPost.update({ apiResponseMessage: claimed }, {
+        where: { campaignContentPostID: id, postStatus: 'WAITING', postId: null,
+            [Op.or]: [{ apiResponseMessage: null }, { apiResponseMessage: '' }] }
+    });
+    if (!count) return;
+
+    let result;
+    try {
+        const version = process.env.FACEBOOK_GRAPH_API_VERSION;
+        if (!/^v\d+\.\d+$/.test(version || '')) throw new Error('Facebook Graph API version is missing');
+        if (!post.connectionActive || !post.ownConnection || !post.pageToken || !/^\d+$/.test(post.pageId)) {
+            throw new Error('Reconnect an authorized Facebook Page');
+        }
+        if (!post.publishVideoAs?.startsWith('facebook_') && post.url) {
+            throw new Error('Legacy Facebook media post requires review and rescheduling with an explicit format');
+        }
+        const format = post.publishVideoAs || 'facebook_text';
+        const message = [post.description, post.tags?.split(',').join(' ')].filter(Boolean).join(' ');
+        const payload = new URLSearchParams();
+        if (message) payload.set(format === 'facebook_photo' ? 'caption' : 'message', message);
+        if (format !== 'facebook_text') {
+            const url = new URL(post.url);
+            if (url.protocol !== 'https:' || url.username || url.password) throw new Error('A public HTTPS URL is required');
+            if (format === 'facebook_link') payload.set('link', url.href);
+            else if (format === 'facebook_photo') payload.set('url', url.href);
+            else throw new Error('Unsupported Facebook post format');
+        } else if (!message.trim()) {
+            throw new Error('A message is required for a Facebook text post');
+        }
+        const edge = format === 'facebook_photo' ? 'photos' : 'feed';
+        const response = await axios.post(`https://graph.facebook.com/${version}/${post.pageId}/${edge}`, payload.toString(), {
+            timeout: 30000, maxRedirects: 0,
+            headers: { Authorization: `Bearer ${require('../utils/facebookPageToken').decrypt(post.pageToken)}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+        });
+        const postId = response.data?.post_id || response.data?.id;
+        if (!postId) throw new Error('Meta returned no post ID. Check the Page before rescheduling.');
+        result = { postId, postStatus: 'SUCCESS', apiResponseMessage: '' };
+    } catch (error) {
+        const code = error.response?.data?.error?.code;
+        const message = code === 190 ? 'Facebook authorization expired. Reconnect the Page.'
+            : code ? `Meta rejected the Facebook post (code ${code})`
+            : error.isAxiosError ? 'Facebook publish could not be confirmed. Check the Page before rescheduling.'
+            : error.message;
+        result = { postStatus: 'FAILED', apiResponseMessage: message.slice(0, 255) };
+    }
+    await db.campaignContentPost.update(result, {
+        where: { campaignContentPostID: id, postStatus: 'WAITING', apiResponseMessage: claimed },
+    });
+};
 
  exports.addFacebookPost = (selectedPage, message, url, accessToken, campaignContentPostID, name, assetCredentials,tags) => {
      const self = this

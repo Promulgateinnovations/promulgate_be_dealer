@@ -196,7 +196,7 @@ exports.getCampaignDetails = async (req, res, next) => {
                 {
                   model: campaignContentPost,
                   as: 'campaignContentPosts',
-                  attributes: ['postAt', 'postId', 'postStatus'],
+                  attributes: ['postAt', 'postId', 'postStatus', 'apiResponseMessage'],
                 },
               ],
             },
