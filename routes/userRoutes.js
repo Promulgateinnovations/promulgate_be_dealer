@@ -146,4 +146,11 @@ router.delete('/api/v1/users/:userId', controller.deleteUser);
  */
 router.get('/api/v1/userbyemail/:email', controller.getUserByEmail);
 
+const passwordReset = require('../controllers/passwordResetController');
+if (process.env.ENABLE_EMAIL_PASSWORD_RESET !== 'false') {
+  router.post('/api/v1/password-reset/request', passwordReset.request);
+  router.post('/api/v1/password-reset/confirm', passwordReset.confirm);
+}
+router.post('/api/v1/admin/password-reset', require('../controllers/adminPasswordResetController'));
+
 module.exports = router;

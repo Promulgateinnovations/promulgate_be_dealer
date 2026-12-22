@@ -26,6 +26,8 @@ module.exports = (sequelize, Sequelize) => {
       type: Sequelize.STRING.BINARY,
       allowNull: false,
     },
+    passwordResetDigest: { type: Sequelize.STRING(64) },
+    passwordResetExpiresAt: { type: Sequelize.DATE },
     userStatus: {
       type: Sequelize.ENUM,
       values: ['NEW', 'ACTIVE', 'INACTIVE'],
@@ -48,7 +50,7 @@ module.exports = (sequelize, Sequelize) => {
     },
   }, {
     defaultScope: {
-      attributes: { exclude: ['password'] },
+      attributes: { exclude: ['password', 'passwordResetDigest', 'passwordResetExpiresAt'] },
     },
     hooks: {
       beforeValidate: (user) => {
@@ -58,11 +60,20 @@ module.exports = (sequelize, Sequelize) => {
         user.password = await hashPassword(INITIAL_PASSWORD);
       },
       beforeUpdate: async (user) => {
+        if (user.changed('password') || user.changed('email')) {
+          user.passwordResetDigest = null;
+          user.passwordResetExpiresAt = null;
+        }
         if (user.changed('password')) user.password = await hashPassword(user.password);
       },
       beforeBulkUpdate: async (options) => {
         if (options.attributes && options.attributes.password) {
           options.attributes.password = await hashPassword(options.attributes.password);
+        }
+        if (options.attributes && ('password' in options.attributes || 'email' in options.attributes)) {
+          options.attributes.passwordResetDigest = null;
+          options.attributes.passwordResetExpiresAt = null;
+          options.fields = [...new Set([...options.fields, 'passwordResetDigest', 'passwordResetExpiresAt'])];
         }
       },
     },

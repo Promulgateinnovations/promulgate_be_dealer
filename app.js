@@ -69,7 +69,7 @@ app.use((req, res, next) => {
 
   if (login && password && login === auth.login && password === auth.password) {
     next();
-  } else if(req.originalUrl.includes("webhook") || req.originalUrl.includes("docs")) {
+  } else if (req.path === '/api/v1/webhook' || /^\/api-docs(?:\/|$)/.test(req.path)) {
     next();
   } else {
     res.status(401).json({ status: 'fail', message: 'Authentication failed.' });

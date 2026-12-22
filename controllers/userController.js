@@ -12,6 +12,8 @@ const USER_UPDATE_FIELDS = ['firstName', 'lastName', 'email', 'userName', 'passw
 const withoutPassword = (user) => {
   const data = user.toJSON();
   delete data.password;
+  delete data.passwordResetDigest;
+  delete data.passwordResetExpiresAt;
   return data;
 };
 
