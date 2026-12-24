@@ -49,23 +49,62 @@ module.exports = async (oem, transaction) => {
   ]);
   if (foreignRegions || foreignDealers) throw new AppError('A Zone or Region is referenced by another OEM. Resolve the hierarchy links before deleting.', 409);
 
-  const protectedRecords = [
-    ['budgets or invoices', db.budget, ownership],
-    ['campaigns', db.campaignDefinition, outletScope],
-    ['campaign targets', db.campaignTarget, outletScope],
-    ['social connections', db.socialMediaConnection, outletScope],
-    ['social inbox records', db.socialInbox, { orgId: oneOf(outlets) }],
-    ['social presence records', db.socialPresence, outletScope],
-    ['subscription records', db.subscription, { orgId: oneOf(outlets) }],
-    ['leads', db.lead, { orgId: oneOf(outlets) }],
-    ['lead contacts', db.leadContact, { orgId: oneOf(outlets) }],
-    ['WhatsApp broadcasts', db.whatsappBroadcastContnent, { orgId: oneOf(outlets) }],
+  const orgScope = { orgId: oneOf(outlets) };
+  const campaignOwner = { [Op.or]: [{ oemId }, outletScope] };
+  const [campaigns, connections, leads, budgets, broadcasts] = await Promise.all([
+    findIds(db.campaignDefinition, 'campaignDefinitionId', campaignOwner),
+    findIds(db.socialMediaConnection, 'socalMediaConnectionId', outletScope),
+    findIds(db.lead, 'id', orgScope),
+    findIds(db.budget, 'budget_id', ownership),
+    findIds(db.whatsappBroadcastContnent, 'whatsappBroadcastContnentID', orgScope),
+  ]);
+  const campaignScope = { campaignDefinitionCampaignDefinitionId: oneOf(campaigns) };
+  const socialScope = { socialMediaConnectionSocalMediaConnectionId: oneOf(connections) };
+  const broadcastScope = { whatsappBroadcastContnentWhatsappBroadcastContnentID: oneOf(broadcasts) };
+  const crossOemChecks = [
+    [db.campaignDefinition, { oemId, organizationOrgId: outsideSet(outlets) }],
+    [db.campaignDefinition, { ...outletScope, oemId: { [Op.ne]: oemId } }],
+    [db.campaignTarget, { campaignDefinitionId: oneOf(campaigns), organizationOrgId: outsideSet(outlets) }],
+    [db.campaignTarget, { ...outletScope, campaignDefinitionId: outsideSet(campaigns) }],
+    [db.campaignSelectionChannel, { ...socialScope, campaignDefinitionCampaignDefinitionId: outsideSet(campaigns) }],
+    [db.leadContact, { lead_id: oneOf(leads), orgId: outsideSet(outlets) }],
+    [db.whatsappBroadcastContnent, { wa_campaign: oneOf(campaigns), orgId: outsideSet(outlets) }],
+    [db.whatsappContentPost, { ...broadcastScope, orgID: outsideSet(outlets) }],
   ];
-  const counts = await Promise.all(protectedRecords.map(async ([label, model, where]) =>
-    [label, await model.count({ where, transaction })]));
-  const blockers = counts.filter(([, count]) => count > 0);
-  if (blockers.length) {
-    throw new AppError('Permanent deletion is blocked by ' + blockers.map(([label, count]) => `${count} ${label}`).join(', ') + '.', 409);
+  const crossOemCounts = await Promise.all(crossOemChecks.map(([model, where]) => model.count({ where, transaction })));
+  if (crossOemCounts.some(Boolean)) {
+    throw new AppError('Records in this OEM are linked to another OEM or Outlet. Resolve those links before deleting.', 409);
+  }
+
+  const selections = await findIds(db.campaignSelectionChannel, 'campaignSelectionId', campaignScope);
+  const selectionScope = { campaignSelectionChannelCampaignSelectionId: oneOf(selections) };
+  const contents = await findIds(db.campaignContent, 'campaignContentID', selectionScope);
+  const deletions = [
+    [db.waBroadcastLog, broadcastScope],
+    [db.whatsappStatistics, broadcastScope],
+    [db.whatsappContentPost, broadcastScope],
+    [db.whatsappBroadcastContnent, orgScope],
+    [db.campaignContentPost, { campaignContentCampaignContentID: oneOf(contents) }],
+    [db.campaignContent, selectionScope],
+    [db.campaignSelectionChannel, campaignScope],
+    [db.campaignComments, campaignScope],
+    [db.campaignViewer, campaignScope],
+    [db.analytics, { campaignDefinitionId: oneOf(campaigns) }],
+    [db.socialAnalytics, { campaignId: oneOf(campaigns) }],
+    [db.campaignTarget, { [Op.or]: [{ campaignDefinitionId: oneOf(campaigns) }, outletScope] }],
+    [db.campaignDefinition, { campaignDefinitionId: oneOf(campaigns) }],
+    [db.leadContact, { [Op.or]: [orgScope, { lead_id: oneOf(leads) }] }],
+    [db.lead, orgScope],
+    [db.invoiceDetails, { budget_id: oneOf(budgets) }],
+    [db.budget, { ...ownership, budget_id: oneOf(budgets) }],
+    [db.socialMediaPage, socialScope],
+    [db.socialMediaConnection, outletScope],
+    [db.socialInbox, orgScope],
+    [db.socialPresence, outletScope],
+    [db.subscription, orgScope],
+  ];
+  for (const [model, where] of deletions) {
+    await model.destroy({ where, transaction });
   }
 
   await removeLoginRecords(userIds, transaction);
