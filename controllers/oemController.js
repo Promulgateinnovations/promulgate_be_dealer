@@ -5,7 +5,8 @@ const AppError = require('../utils/appError');
 const { Op } = require('sequelize');
 const { createHierarchyAdmin } = require('../utils/hierarchyAdmin');
 const pickFields = require('../utils/pickFields');
-const { actorForDeletion, isPlatformAdmin, removeLoginRecords } = require('../utils/hierarchyDeletion');
+const { actorForDeletion, isPlatformAdmin } = require('../utils/hierarchyDeletion');
+const deleteOEMHierarchy = require('../utils/deleteOEMHierarchy');
 
 const OEM_CREATE_FIELDS = [
   'oem_name', 'oem_code', 'oem_logo_url', 'oem_website_url', 'primary_contact_name',
@@ -83,41 +84,18 @@ exports.deleteOEM = async (req, res, next) => {
     if (!isPlatformAdmin(actor)) {
       throw new AppError('Only the platform administrator can delete an OEM.', 403);
     }
-    const oem = await OEM.findByPk(req.params.id, { transaction });
+    const oem = await OEM.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!oem) {
       await transaction.rollback();
       return next(new AppError('OEM not found', 404));
     }
 
-    const dependencyModels = [
-      ['zones', db.zone],
-      ['regions', db.region],
-      ['dealers', db.dealerDetails],
-      ['budgets', db.budget],
-      ['business details', db.businessDetails],
-    ];
-    const dependencyCounts = await Promise.all(
-      dependencyModels.map(async ([label, model]) => [
-        label,
-        await model.count({ where: { oem_id: req.params.id }, transaction }),
-      ])
-    );
-    const dependencies = dependencyCounts.filter(([, count]) => count > 0);
-    if (dependencies.length) {
-      await transaction.rollback();
-      return res.status(409).json({
-        status: 'fail',
-        message: `Archive this OEM instead. Permanent deletion is blocked by: ${dependencies.map(([label, count]) => `${count} ${label}`).join(', ')}.`,
-        data: { dependencies: Object.fromEntries(dependencies) },
-      });
+    if (req.body?.confirmName !== oem.oem_name) {
+      throw new AppError('The confirmation must match the OEM name.', 400);
     }
-
-    const logins = await users.findAll({ where: { oemId: req.params.id }, attributes: ['userId', 'email'], transaction });
-    if (logins.some(isPlatformAdmin)) throw new AppError('The OEM is linked to the platform administrator and cannot be deleted.', 409);
-    await removeLoginRecords(logins.map(user => user.userId), transaction);
-    await oem.destroy({ transaction });
+    await deleteOEMHierarchy(oem, transaction);
     await transaction.commit();
-    res.status(200).json({ status: 'success', message: 'OEM deleted successfully' });
+    res.status(200).json({ status: 'success', message: 'OEM and its hierarchy deleted successfully.' });
   } catch (err) {
     if (transaction && !transaction.finished) await transaction.rollback();
     next(new AppError(err.message, err.statusCode || 500));
