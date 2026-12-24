@@ -582,6 +582,7 @@ router
 router
   .route("/api/v1/deleteAgencyEmployeeDetails")
   .delete(agencyController.deleteAgencyEmployeeDetails);
+router.post('/api/v1/agency/managed-employees', agencyController.listManagedEmployees);
 
 /**
  * @swagger

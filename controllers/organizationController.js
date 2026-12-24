@@ -481,20 +481,24 @@ exports.updateOrganizationStatus = async (req, res, next) => {
 exports.deleteOrganization = async (req, res, next) => {
   let transaction;
   try {
+    const { actorForDeletion, canDeleteOutlet, isPlatformAdmin } = require('../utils/hierarchyDeletion');
     transaction = await db.sequelize.transaction();
-    const organization = await Organization.findByPk(req.params.id, { transaction });
+    const actor = await actorForDeletion(req, transaction);
+    const organization = await Organization.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!organization) {
       await transaction.rollback();
       return next(new AppError('Outlet not found', 404));
     }
-    if (organization.orgStatus !== 'INACTIVE') {
-      await transaction.rollback();
-      return res.status(409).json({ status: 'fail', message: 'Archive the Outlet before permanently deleting it.' });
+    const dealer = !isPlatformAdmin(actor) && organization.agencyAgencyId
+      ? await db.dealerDetails.findByPk(organization.agencyAgencyId, { transaction }) : null;
+    if (!canDeleteOutlet(actor, organization, dealer)) {
+      throw new AppError('You do not have permission to delete this Outlet.', 403);
     }
 
     const dependencyModels = [
-      ['team members', db.team, { organizationOrgId: req.params.id }],
       ['campaigns', db.campaignDefinition, { organizationOrgId: req.params.id }],
+      ['campaign targets', db.campaignTarget, { organizationOrgId: req.params.id }],
+      ['linked login accounts', db.user, { organizationOrgId: req.params.id }],
       ['social connections', db.socialMediaConnection, { organizationOrgId: req.params.id }],
       ['business records', db.business, { organizationOrgId: req.params.id }],
     ];
@@ -512,13 +516,13 @@ exports.deleteOrganization = async (req, res, next) => {
       });
     }
 
-    await db.user.destroy({ where: { organizationOrgId: req.params.id }, transaction });
+    await db.team.destroy({ where: { organizationOrgId: organization.orgId }, transaction });
     await organization.destroy({ transaction });
     await transaction.commit();
     res.status(200).json({ status: 'success', message: 'Outlet deleted successfully.' });
   } catch (err) {
     if (transaction && !transaction.finished) await transaction.rollback();
-    next(new AppError(err.message, 500));
+    next(new AppError(err.message, err.statusCode || 500));
   }
 };
 

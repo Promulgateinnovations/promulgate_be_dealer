@@ -5,6 +5,7 @@ const AppError = require('../utils/appError');
 const { Op } = require('sequelize');
 const { createHierarchyAdmin } = require('../utils/hierarchyAdmin');
 const pickFields = require('../utils/pickFields');
+const { actorForDeletion, isPlatformAdmin, removeLoginRecords } = require('../utils/hierarchyDeletion');
 
 const OEM_CREATE_FIELDS = [
   'oem_name', 'oem_code', 'oem_logo_url', 'oem_website_url', 'primary_contact_name',
@@ -78,6 +79,10 @@ exports.deleteOEM = async (req, res, next) => {
   let transaction;
   try {
     transaction = await db.sequelize.transaction();
+    const actor = await actorForDeletion(req, transaction);
+    if (!isPlatformAdmin(actor)) {
+      throw new AppError('Only the platform administrator can delete an OEM.', 403);
+    }
     const oem = await OEM.findByPk(req.params.id, { transaction });
     if (!oem) {
       await transaction.rollback();
@@ -107,13 +112,15 @@ exports.deleteOEM = async (req, res, next) => {
       });
     }
 
-    await users.destroy({ where: { oemId: req.params.id }, transaction });
+    const logins = await users.findAll({ where: { oemId: req.params.id }, attributes: ['userId', 'email'], transaction });
+    if (logins.some(isPlatformAdmin)) throw new AppError('The OEM is linked to the platform administrator and cannot be deleted.', 409);
+    await removeLoginRecords(logins.map(user => user.userId), transaction);
     await oem.destroy({ transaction });
     await transaction.commit();
     res.status(200).json({ status: 'success', message: 'OEM deleted successfully' });
   } catch (err) {
     if (transaction && !transaction.finished) await transaction.rollback();
-    next(new AppError(err.message, 500));
+    next(new AppError(err.message, err.statusCode || 500));
   }
 };
 

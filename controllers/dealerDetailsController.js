@@ -7,6 +7,7 @@ const AppError = require('../utils/appError');
 const { Op } = require('sequelize');
 const { createHierarchyAdmin } = require('../utils/hierarchyAdmin');
 const pickFields = require('../utils/pickFields');
+const { actorForDeletion, managesDealer, removeLoginRecords } = require('../utils/hierarchyDeletion');
 const DEALER_FIELDS = [
   'oem_id', 'zone_id', 'region_id', 'dealerName', 'dealerCode', 'dealerDescription',
   'admin_name', 'admin_email', 'admin_phone', 'channeltype', 'channeltypestatus',
@@ -154,15 +155,13 @@ exports.deleteDealer = async (req, res, next) => {
   let transaction;
   try {
     transaction = await db.sequelize.transaction();
+    const actor = await actorForDeletion(req, transaction);
     const dealer = await DealerDetails.findByPk(req.params.id, { transaction });
     if (!dealer) {
       await transaction.rollback();
       return next(new AppError('Dealer not found', 404));
     }
-    if (dealer.dealer_status !== 'INACTIVE') {
-      await transaction.rollback();
-      return res.status(409).json({ status: 'fail', message: 'Archive the Dealer before permanently deleting it.' });
-    }
+    if (!managesDealer(actor, dealer)) throw new AppError('You do not have permission to delete this Dealer.', 403);
 
     const outlets = await db.organization.count({
       where: { agencyAgencyId: req.params.id },
@@ -177,13 +176,18 @@ exports.deleteDealer = async (req, res, next) => {
       });
     }
 
+    const logins = await db.user.findAll({ where: { agencyAgencyId: dealer.id }, transaction });
+    if (logins.some(user => user.userType !== 'Dealer' || user.email.toLowerCase() !== dealer.admin_email?.toLowerCase() || user.userId === actor.userId)) {
+      throw new AppError('Permanent deletion is blocked by linked users. Remove or reassign employees before deleting the Dealer.', 409);
+    }
+    await removeLoginRecords(logins.map(user => user.userId), transaction);
     await dealer.destroy({ transaction });
     await transaction.commit();
 
     res.status(200).json({ status: 'success', message: 'Dealer deleted successfully' });
   } catch (err) {
     if (transaction && !transaction.finished) await transaction.rollback();
-    next(new AppError(err.message, 500));
+    next(new AppError(err.message, err.statusCode || 500));
   }
 };
 

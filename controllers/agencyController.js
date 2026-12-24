@@ -1,4 +1,5 @@
 const { USE } = require("sequelize/lib/index-hints");
+const { Op } = require('sequelize');
 const { role } = require("../models");
 const db = require("../models");
 const AppError = require("../utils/appError");
@@ -283,27 +284,47 @@ exports.updateAgencyEmpDetails = async (req, res, next) => {
   }
 };
 
+exports.listManagedEmployees = async (req, res, next) => {
+  try {
+    const { actorForDeletion, managesEmployees, isEmployee } = require('../utils/hierarchyDeletion');
+    const actor = await actorForDeletion(req);
+    const agencyId = req.body?.agencyId;
+    if (!agencyId) throw new AppError('Dealer is required.', 400);
+    const dealer = await db.dealerDetails.findByPk(agencyId);
+    if (!managesEmployees(actor, dealer)) throw new AppError('You do not have permission to manage this Dealer.', 403);
+    const employees = await User.findAll({ where: { agencyAgencyId: agencyId },
+      attributes: ['userId', 'firstName', 'lastName', 'userName', 'email', 'userStatus', 'userType'] });
+    res.json({ status: 'success', data: employees.filter(user => user.userId !== actor.userId && isEmployee(user, dealer)) });
+  } catch (err) {
+    next(new AppError(err.message, err.statusCode || 500));
+  }
+};
+
 exports.deleteAgencyEmployeeDetails = async (req, res, next) => {
   try {
     const { userId, agencyId } = req.body;
-    const userData = await User.findOne({
-      where: { userId: userId, agencyAgencyId: agencyId },
+    if (!userId || !agencyId) throw new AppError('Employee and Dealer are required.', 400);
+    const { actorForDeletion, managesEmployees, isEmployee, removeLoginRecords } = require('../utils/hierarchyDeletion');
+    await db.sequelize.transaction(async transaction => {
+      const actor = await actorForDeletion(req, transaction);
+      const dealer = await db.dealerDetails.findByPk(agencyId, { transaction });
+      if (!managesEmployees(actor, dealer)) {
+        throw new AppError('You do not have permission to delete employees for this Dealer.', 403);
+      }
+      const employee = await User.findOne({ where: { userId, agencyAgencyId: agencyId }, transaction });
+      if (!employee) throw new AppError('Employee not found.', 404);
+      if (employee.userId === actor.userId || !isEmployee(employee, dealer)) {
+        throw new AppError('This account cannot be deleted through employee management.', 403);
+      }
+      const outsideMembership = await Team.count({
+        where: { userUserId: userId, agencyAgencyId: { [Op.ne]: agencyId } }, transaction,
+      });
+      if (outsideMembership) throw new AppError('This employee belongs to another Dealer. Remove or reassign those memberships first.', 409);
+      await removeLoginRecords([employee.userId], transaction);
     });
-    if (userData) {
-      const deleteUser = await User.destroy({
-        where: { userId: userId, agencyAgencyId: agencyId },
-      });
-      const deleteTeamMember = await Team.destroy({
-        where: { userUserId: userId, agencyAgencyId: agencyId },
-      });
-
-      res.send({
-        status: "success",
-        message: "Agency Employee Deleted Succesfully",
-      });
-    }
+    res.send({ status: 'success', message: 'Employee deleted successfully.' });
   } catch (err) {
-    next(new AppError(err.message, 200));
+    next(new AppError(err.message, err.statusCode || 500));
   }
 };
 
